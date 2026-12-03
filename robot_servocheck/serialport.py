@@ -155,9 +155,11 @@ def holders(dev):
                 except OSError:
                     continue
     elif sys.platform == 'darwin':
+        twins = {real, real.replace('/dev/cu.', '/dev/tty.'), real.replace('/dev/tty.', '/dev/cu.')}
         try:
-            r = subprocess.run(['lsof', '-F', 'pc', real], capture_output=True, text=True,
-                               timeout=5)
+            r = subprocess.run(['lsof', '-F', 'pc'] + sorted(t for t in twins
+                                                             if os.path.exists(t)),
+                               capture_output=True, text=True, timeout=5)
             pid = None
             for line in r.stdout.splitlines():
                 if line.startswith('p'):
@@ -255,7 +257,11 @@ class _PosixPort:
         except OSError:
             os.close(self.fd)
             raise PortError('%s is in use by another program' % dev, 'busy') from None
-        self.set_baud(baud)
+        try:
+            self.set_baud(baud)
+        except (PortError, OSError):
+            os.close(self.fd)
+            raise
 
     def set_baud(self, baud):
         termios = self.termios
@@ -279,9 +285,30 @@ class _PosixPort:
                 fcntl.ioctl(self.fd, 0x80045402, array.array('i', [baud]), 1)   # IOSSIOSPEED
             except OSError:
                 pass   # a pseudo-terminal (tests) has no real speed
+        elif sys.platform.startswith('linux'):
+            attr[4] = attr[5] = termios.B38400
+            termios.tcsetattr(self.fd, termios.TCSANOW, attr)
+            self._linux_custom_baud(baud)
         else:
             raise PortError('baud rate %d is not supported here; pip install pyserial' % baud)
         termios.tcflush(self.fd, termios.TCIOFLUSH)
+
+    def _linux_custom_baud(self, baud):
+        """Any baud rate on Linux through termios2 (TCGETS2/TCSETS2 with BOTHER)."""
+        import fcntl
+        import struct
+        tcgets2, tcsets2, bother, cbaud = 0x802C542A, 0x402C542B, 0o010000, 0o010017
+        try:
+            buf = bytearray(fcntl.ioctl(self.fd, tcgets2, bytes(44)))
+            cflag = struct.unpack_from('I', buf, 8)[0]
+            struct.pack_into('I', buf, 8, (cflag & ~cbaud) | bother)
+            struct.pack_into('II', buf, 36, baud, baud)
+            fcntl.ioctl(self.fd, tcsets2, bytes(buf))
+        except OSError as e:
+            if e.errno == errno.ENOTTY:
+                return          # a pseudo-terminal (tests) has no real speed
+            raise PortError('baud rate %d could not be set (%s); pip install pyserial'
+                            % (baud, e)) from None
 
     def write(self, data):
         self.termios.tcflush(self.fd, self.termios.TCIFLUSH)

@@ -198,3 +198,37 @@ def test_cli_against_a_pseudo_terminal():
         assert 'shoulder_pan' in w.stdout and '2058' in w.stdout, w.stdout + w.stderr
     finally:
         bus.close()
+
+
+def test_traffic_from_another_program_stops_the_scan():
+    port = FakePort(arm())
+    port.pending = bytes([0xFF, 0xFF, 1, 4, 2, 56, 2, 0xBC])    # someone else's READ
+    r = scan_port('/dev/fake', ids=list(range(0, 8)), port=port, samples=2)
+    assert r['error_kind'] == 'busy' and r['servos'] == [] and port.requests == []
+    f = diagnose.diagnose([{'device': '/dev/fake'}], [r])
+    assert titles(f) == ['Another program is talking to the motors on /dev/fake']
+
+
+def test_same_id_at_two_baud_rates():
+    ms = arm()
+    ms.append(motor(6, baud_code=4))
+    r, f, _ = check(ms, all_bauds=True)
+    assert sorted((s['id'], s['baud']) for s in r['servos'] if s['id'] == 6) == [
+        (6, 115_200), (6, 1_000_000)]
+
+
+def test_unsupported_baud_is_skipped_not_fatal():
+    class Picky(FakePort):
+        def set_baud(self, baud):
+            if baud == 250_000:
+                raise feetech_error('baud rate 250000 could not be set')
+            super().set_baud(baud)
+    from robot_servocheck.serialport import PortError as feetech_error
+    r = scan_port('/dev/fake', ids=list(range(0, 4)), port=Picky([]), samples=2)
+    assert 250_000 not in r['bauds_tried'] and r['skipped_bauds'][0]['baud'] == 250_000
+    assert len(r['bauds_tried']) == len(feetech.SCAN_BAUDS) - 1
+
+
+def test_no_answer_message_names_the_scanned_ids():
+    _, f, _ = check([], ids=range(1, 7))
+    assert 'IDs 1-6' in f[0]['detail']

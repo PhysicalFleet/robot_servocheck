@@ -98,12 +98,12 @@ robot-servocheck --fail-on-problem     # exit 1 on a problem (assembly or produc
 ## Safe by design
 
 - **Read-only.** It only ever sends PING and READ. The function that builds packets refuses every other instruction, so the tool cannot move a motor, change an ID or a setting, or switch torque on or off. The tests check every byte it sends.
-- **One program per bus.** Before opening a port it checks whether another program (a teleoperation script, a robot driver) has it open, and stops if so. Two programs on one bus corrupt each other's replies.
+- **One program per bus.** Before sending anything it checks whether another program (a teleoperation script, a robot driver) has the port open, then listens to the bus for a moment: if another program is talking to the motors, it stops. Two programs on one bus corrupt each other's replies.
 - **Works with torque on or off.** It can run while the arm holds a pose; it reads, it does not command.
 
 ## How it works
 
-It speaks the Feetech STS/SMS serial protocol directly: pings IDs 0-253 at 1,000,000 baud (and the other standard rates if nothing answers), then reads each motor's configuration and live registers (model, firmware, ID, baud, limits, homing offset, mode, position, load, voltage, temperature, current, status) and repeats the live read 20 times to measure reliability and voltage stability. With pyserial installed it uses pyserial; otherwise a small termios implementation for Linux and macOS, including 1 Mbaud on macOS.
+It speaks the Feetech STS/SMS serial protocol directly: pings IDs 0-253 at 1,000,000 baud (and the other standard rates if nothing answers), then reads each motor's configuration and live registers (model, firmware, ID, baud, limits, homing offset, mode, position, load, voltage, temperature, current, status) and repeats the live read 20 times to measure reliability and voltage stability. With pyserial installed it uses pyserial; otherwise a small termios implementation for Linux and macOS that sets any baud rate, 1 Mbaud included.
 
 LeRobot calibration files are looked for in the usual places (`~/.cache/huggingface/lerobot/calibration`, `$HF_LEROBOT_CALIBRATION`, `$HF_LEROBOT_HOME`).
 

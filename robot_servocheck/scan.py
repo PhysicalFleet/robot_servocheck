@@ -25,7 +25,7 @@ def parse_ids(text):
 
 
 def scan_port(dev, bauds=None, ids=range(0, 254), all_bauds=False, progress=None,
-              samples=SAMPLES, port=None):
+              samples=SAMPLES, port=None, listen=0.3):
     """
     Returns {'device', 'error', 'error_kind', 'holders', 'servos', 'garbled', 'flaky',
              'bauds_tried', 'echo'}.
@@ -44,20 +44,33 @@ def scan_port(dev, bauds=None, ids=range(0, 254), all_bauds=False, progress=None
     except PortError as e:
         res['error'], res['error_kind'] = str(e), e.kind
         return res
+    res['ids'] = [min(ids), max(ids)] if ids else []
     try:
+        # Another program polling the motors (a robot driver running as another user, whose
+        # open file we cannot see) shows up as traffic on the wire: listen before talking.
+        heard = port.read(256, listen) if listen else b''
+        if heard:
+            res['error'] = ('there is traffic on %s: another program is talking to the '
+                            'motors' % dev)
+            res['error_kind'] = 'busy'
+            return res
         bus = Bus(port, bauds[0])
         found = {}
         for bi, baud in enumerate(bauds):
             if bi and found and not all_bauds:
                 break
-            bus.set_baud(baud)
+            try:
+                bus.set_baud(baud)
+            except (PortError, OSError) as e:
+                res.setdefault('skipped_bauds', []).append({'baud': baud, 'error': str(e)})
+                continue
             res['bauds_tried'].append(baud)
-            if bi == 0:
+            if not res['echo'] and len(res['bauds_tried']) == 1:
                 res['echo'] = bus.detect_echo()
             for k, sid in enumerate(ids):
                 if progress:
                     progress(baud, k, len(ids), len(found))
-                if sid in found:
+                if (sid, baud) in found or (sid in {i for i, _b in found} and not all_bauds):
                     continue
                 status, pkt = bus.ping(sid)
                 if status == 'timeout':
@@ -70,8 +83,8 @@ def scan_port(dev, bauds=None, ids=range(0, 254), all_bauds=False, progress=None
                     res['flaky'].append({'id': sid, 'baud': baud,
                                          'failed': len(tries) - tries.count('ok'),
                                          'of': len(tries)})
-                found[sid] = baud
-        for sid, baud in sorted(found.items()):
+                found[(sid, baud)] = True
+        for sid, baud in sorted(found):
             bus.set_baud(baud)
             s = read_servo(bus, sid, samples)
             if s['garbled_reads'] >= 3 and ('eeprom' not in s or s['reads']['ok'] == 0):

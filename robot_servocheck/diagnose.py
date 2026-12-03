@@ -56,6 +56,14 @@ def diagnose(ports, results, calibration=None, expected=None):
         return out
     for r in results:
         dev = r['device']
+        if r['error_kind'] == 'busy' and not r['holders']:
+            add(_f(PROBLEM, 'Another program is talking to the motors on %s' % dev,
+                   'Servo traffic was heard on the bus before anything was sent, so a robot '
+                   'driver or teleoperation script is running (possibly as another user or in '
+                   'a container). Two programs on one bus corrupt each other\'s replies. '
+                   'Nothing was sent.',
+                   'Stop it first, then run this again.'))
+            continue
         if r['error_kind'] == 'busy':
             who = ', '.join('%s (pid %d)' % (n, p) for p, n, _ in r['holders']) or \
                 'another program'
@@ -80,11 +88,12 @@ def diagnose(ports, results, calibration=None, expected=None):
         arm = is_arm(servos)
         if not servos and not r['garbled']:
             add(_f(PROBLEM, 'No servo answered on %s' % dev,
-                   'Tried %s baud and IDs 0-253. The USB adapter works, but no motor replied. '
+                   'Tried %s baud and IDs %s. The USB adapter works, but no motor replied. '
                    'Most often the motors have no power (USB does not power them: the board '
                    'needs its own 5-12 V supply), the bus cable is not in the board, or the '
                    'board is set to its other mode (on Waveshare boards both jumpers must be on '
-                   'B for USB).' % '/'.join('{:,}'.format(b) for b in r['bauds_tried']),
+                   'B for USB).' % ('/'.join('{:,}'.format(b) for b in r['bauds_tried']),
+                                    '%d-%d' % tuple(r['ids']) if r.get('ids') else '0-253'),
                    'Check the supply LED on the board and that the 3-pin cable goes from the '
                    'board to the first motor.'))
             continue
