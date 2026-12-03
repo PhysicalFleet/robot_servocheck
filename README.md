@@ -27,7 +27,7 @@ FINDINGS
 ▲ Voltage drops 0.7 V along the chain
     Motor 6 (gripper) sees 11.4 V, the best motor 12.1 V. A thin or long cable, or a bad
     connector, between them.
-✔ Matches LeRobot calibration ~/.cache/huggingface/lerobot/calibration/robots/so101_follower/my_arm.json
+✔ Matches LeRobot calibration ~/.cache/huggingface/lerobot/calibration/robots/so101_follower/my_awesome_follower_arm.json
 Read-only: this check only sends PING and READ; nothing was written to the motors.
 ```
 
