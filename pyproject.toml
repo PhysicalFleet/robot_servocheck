@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "robot-servocheck"
+version = "0.1.0"
+description = "Read-only check of a Feetech serial bus servo chain (SO-100, SO-101, LeKiwi, STS3215): IDs, baud rates, power, temperature, errors and calibration."
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.8"
+authors = [{name = "PhysicalFleet", email = "opensource@physicalfleet.io"}]
+keywords = ["feetech", "sts3215", "so-100", "so-101", "lerobot", "servo", "robotics"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: Apache Software License",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Topic :: System :: Hardware",
+  "Topic :: Scientific/Engineering",
+]
+
+[project.optional-dependencies]
+windows = ["pyserial"]
+
+[project.urls]
+Homepage = "https://github.com/PhysicalFleet/robot_servocheck"
+Issues = "https://github.com/PhysicalFleet/robot_servocheck/issues"
+
+[project.scripts]
+robot-servocheck = "robot_servocheck.cli:main"
+
+[tool.setuptools]
+packages = ["robot_servocheck"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
